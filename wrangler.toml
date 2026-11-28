@@ -1,0 +1,18 @@
+name = "abu-live"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+# مضيفات مسموح لها بالمرور عبر البروكسي بدون sig (مفصولة بفاصلة). مثال: "example.com,cdn.example.net"
+ALLOW_HOSTS = ""
+# شريط الأخبار (اختياري). اتركه فارغاً لتعطيله. مثال:
+# TICKER_JSON = '{"first":8,"every":5,"stay":30,"messages":[{"label":"أبو أحمد","text":"تابعونا على تيليجرام"}]}'
+TICKER_JSON = ""
+
+# السر: نفّذ  npx wrangler secret put SIG_KEY
+# ثم استخدم  &sig=القيمة  في رابط الصفحة لتمرير أي بث عبر البروكسي.
