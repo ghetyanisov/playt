@@ -1,540 +1,329 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live Video Stream أبو أحمد</title>
-    <style>
-        html, body { margin:0; padding:0; width:100%; height:100%; background:#000; overflow:hidden; font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        #stage { position:fixed; top:0; left:0; width:100%; height:100%; background:#000; overflow:hidden; }
-        #stage iframe { position:absolute; left:0; border:none; background:#000; transform-origin:0 0; }
-        #stage video { position:absolute; top:0; left:0; width:100%; height:100%; background:#000; object-fit:contain; }
-        #bar { position:fixed; top:8px; right:8px; z-index:2147483647; display:flex; gap:6px; direction:rtl; }
-        #bar button { border:none; border-radius:8px; padding:6px 12px; background:rgba(0,0,0,.65); color:#fff; font-size:14px; cursor:pointer; }
-        #bar button.on { background:#0a84ff; }
-        #msg { position:fixed; left:0; right:0; bottom:14px; text-align:center; color:#fff; font-size:14px; z-index:2147483647; pointer-events:none; text-shadow:0 1px 3px #000; }
-        #retry { position:fixed; left:50%; bottom:52px; transform:translateX(-50%); z-index:2147483647; display:none; border:0; border-radius:10px; padding:9px 18px; background:#0a84ff; color:#fff; font-size:14px; cursor:pointer; }
-    </style>
+<head><script>(function(){try{
+var Q=new URLSearchParams(location.search);
+var SRC=Q.get('src')||Q.get('رابط')||Q.get('web')||Q.get('url')||'';
+if(!SRC||/\.(m3u8|mp4|ts)(\?|$)/i.test(SRC))return;
+var GRAB='/grab?src='+encodeURIComponent(SRC);
+var D=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'src');
+if(D&&D.set&&D.get){
+Object.defineProperty(HTMLIFrameElement.prototype,'src',{configurable:true,enumerable:D.enumerable,
+get:function(){return D.get.call(this);},
+set:function(v){try{if(this.id==='f'&&typeof v==='string'&&v.indexOf('/watch?src=')===0&&v.indexOf('news=0')>0){v=GRAB;}}catch(e){}return D.set.call(this,v);}});
+}
+var cap=[],cur=null,hl=null,tm=0,live=false,autoFailed=false;
+function $(i){return document.getElementById(i);}
+function killHls(){if(hl){try{hl.destroy();}catch(e){}hl=null;}}
+function stopMine(){clearTimeout(tm);killHls();cur=null;live=false;}
+function showSrc(){
+var f=$('f'),v=$('v');
+stopMine();
+if(v){try{v.pause();v.removeAttribute('src');v.load();}catch(e){}v.style.display='none';}
+if(f){f.style.display='block';var s=f.getAttribute('src')||'';if(!s||s==='about:blank'){f.src=GRAB;}}
+sync();
+}
+function proxyFor(it,cb){
+if(it.u.indexOf(location.origin+'/')===0){cb(it.u);return;}
+fetch('/api/sigm?url='+encodeURIComponent(it.u)+'&ref='+encodeURIComponent(it.ref||''),{cache:'no-store'})
+.then(function(r){return r.json();}).then(function(d){cb((d&&d.proxy)||'');}).catch(function(){cb('');});
+}
+function playCap(it){
+if(!$('v')||!$('f'))return;
+stopMine();cur=it;sync();
+proxyFor(it,function(p){
+if(cur!==it)return;
+var list=[];
+if(p)list.push(p);
+if(/^https:/i.test(it.u)&&it.u.indexOf(location.origin+'/')!==0)list.push(it.u);
+tryOne(it,list,0);
+});
+}
+function tryOne(it,list,k){
+var v=$('v'),f=$('f');
+clearTimeout(tm);
+if(cur!==it)return;
+if(k>=list.length){it.bad=true;autoFailed=true;showSrc();return;}
+killHls();
+var ok=false;
+function win(){if(ok||cur!==it)return;ok=true;live=true;clearTimeout(tm);try{f.src='about:blank';f.removeAttribute('data-s');}catch(e){}f.style.display='none';v.style.display='block';sync();}
+function lose(){if(cur!==it)return;if(ok){it.bad=true;autoFailed=true;showSrc();return;}clearTimeout(tm);tryOne(it,list,k+1);}
+v.style.display='block';
+v.addEventListener('playing',win,{once:true});
+tm=setTimeout(lose,15000);
+if(window.Hls&&Hls.isSupported()){
+var h=new Hls({enableWorker:true,lowLatencyMode:true,manifestLoadingMaxRetry:2,levelLoadingMaxRetry:3,fragLoadingMaxRetry:3});
+hl=h;
+h.loadSource(list[k]);h.attachMedia(v);
+h.on(Hls.Events.MANIFEST_PARSED,function(){var pr=v.play();if(pr&&pr.catch)pr.catch(function(){});});
+h.on(Hls.Events.ERROR,function(e,d){if(d&&d.fatal&&hl===h)lose();});
+}else{
+v.onerror=function(){lose();};
+v.src=list[k];var pr2=v.play();if(pr2&&pr2.catch)pr2.catch(function(){});
+}
+}
+function want(){var n=0;for(var i=0;i<cap.length;i++){if(!cap[i].bad)n++;}if(!n)return 0;var bar=$('bar');return n+((bar&&!bar.querySelector('button.gold:not([data-x])'))?1:0);}
+function sync(){
+var bar=$('bar');if(!bar)return;
+var old=bar.querySelectorAll('[data-x]');for(var i=0;i<old.length;i++){bar.removeChild(old[i]);}
+var good=[];for(var j=0;j<cap.length;j++){if(!cap[j].bad)good.push(cap[j]);}
+if(!good.length)return;
+var f=$('f');var srcOn=!!f&&f.style.display!=='none';
+good.forEach(function(c,n){var b=document.createElement('button');b.type='button';b.setAttribute('data-x','1');b.textContent='بث مباشر '+(n+1);b.className=(cur===c&&live)?'on':'';b.onclick=function(){playCap(c);};bar.appendChild(b);});
+if(!bar.querySelector('button.gold')){var s=document.createElement('button');s.type='button';s.setAttribute('data-x','1');s.className='gold'+(srcOn?' on':'');s.textContent='المصدر';s.onclick=function(){showSrc();};bar.appendChild(s);}
+bar.style.display='flex';
+}
+function watchBar(){
+var bar=$('bar');if(!bar)return;
+new MutationObserver(function(){var w=want();if(bar.querySelectorAll('[data-x]').length!==w||(w&&bar.style.display==='none'))sync();}).observe(bar,{childList:true,attributes:true,attributeFilter:['style']});
+}
+document.addEventListener('click',function(e){
+var t=e.target&&e.target.closest?e.target.closest('button'):null;
+if(!t||t.hasAttribute('data-x'))return;
+var pa=t.parentNode;
+if(pa&&(pa.id==='bar'||pa.id==='fail'))stopMine();
+},true);
+window.addEventListener('message',function(e){
+var d=e.data;if(!d||typeof d.abuM3u8!=='string')return;
+var f=$('f');if(!f||e.source!==f.contentWindow)return;
+if(!/^https?:\/\//i.test(d.abuM3u8))return;
+for(var i=0;i<cap.length;i++){if(cap[i].u===d.abuM3u8)return;}
+var it={u:d.abuM3u8,ref:String(d.ref||'')};cap.push(it);
+if(!cur&&!autoFailed&&f.style.display!=='none'){playCap(it);}else{sync();}
+});
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watchBar);else watchBar();
+}catch(e){}})();</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Live Video Stream أبو أحمد</title>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+#app{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;background:#000}
+#stage{position:relative;flex:1 1 auto;min-height:0;background:#000;overflow:hidden}
+#stage video,#stage iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;background:#000;display:none}
+#stage video{object-fit:contain}
+#msg{position:absolute;left:0;right:0;bottom:60px;text-align:center;color:#fff;font-size:14px;z-index:5;pointer-events:none;text-shadow:0 1px 3px #000}
+#fail{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:90%;gap:10px;flex-wrap:wrap;justify-content:center;z-index:6}
+#fail button{border:0;border-radius:10px;padding:12px 20px;font-size:15px;font-family:inherit;background:#0a84ff;color:#fff;cursor:pointer}
+#fail button#srcBtn{background:#f5b942;color:#1a1200;font-weight:700}
+#retry{display:none}
+#bar{flex:none;display:none;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px 10px;padding-bottom:calc(8px + env(safe-area-inset-bottom));background:#0b0f19;border-top:1px solid #1f2740}
+#bar button{min-width:68px;border:0;border-radius:10px;padding:10px 16px;background:#1f2a46;color:#fff;font-size:15px;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#bar button.on{background:#0a84ff}
+#bar button.gold{background:#f5b942;color:#1a1200;font-weight:700}
+#bar button.gold.on{background:#ffd37a;box-shadow:0 0 0 2px #fff inset}
+</style>
 </head>
 <body>
-    <div id="stage">
-        <iframe allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture" frameborder="0" id="iframe" scrolling="no" src="about:blank"></iframe>
-    </div>
-    <div id="bar"></div>
+<div id="app">
+  <div id="stage">
+    <video id="v" controls autoplay muted playsinline></video>
+    <iframe id="f" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
     <div id="msg"></div>
-    <button id="retry" type="button">إعادة المحاولة</button>
-
+    <div id="fail"><button id="retry" type="button">إعادة المحاولة</button><button id="srcBtn" type="button">المصدر</button></div>
+  </div>
+  <div id="bar"></div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
-<!-- ===== التقاط مشغل HLS لزر الجودات ===== -->
+<!-- ===== بداية: التقاط مشغل HLS لزر الجودات ===== -->
 <script>(function(){try{var O=window.Hls;if(!O||O.__abu)return;var H=function(c){var h=new O(c);window.__abuHls=h;try{window.dispatchEvent(new Event("abuhls"));}catch(e){}return h;};H.prototype=O.prototype;Object.setPrototypeOf(H,O);H.__abu=1;window.Hls=H;}catch(e){}})();</script>
+<!-- ===== نهاية: التقاط مشغل HLS ===== -->
 <script>
-// أوامر الرابط (عربي أو إنجليزي):
-// رابط=src : رابط بث (m3u8 / ts / mp4) أو صفحة ويب
-// sig : مفتاح يسمح بمرور البث عبر البروكسي (يطابق SIG_KEY في الـ Worker)
-// رابط2..5=src2..5 ، ويب=web
-// ارتفاع=h ، رفع=up ، عرض_الصفحة=dw ، طول_الاطار=fr ، ارتفاع_كمبيوتر=hd ، رفع_كمبيوتر=ud ، تلقائي=0
-// علوي/علوي_بعد/علوي_يمين/علوي_عرض/لون_علوي ، سفلي/سفلي_بعد/سفلي_يمين/سفلي_عرض/لون_سفلي ، يسار ، يمين
-// بدون_حماية=sb=0 ، بدون_حارس=g=0 ، مباشر=px (0 صفحة مباشرة، 1 بث عبر البروكسي أولاً)
-const PROXY_HLS = '/m.m3u8?url=';
-const PROXY_RAW = '/m?url=';
-const PAGE_BASE  = '/page?url=';
-const MPEGTS_SRC = 'https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js';
-const CH = null;
-
-const params = new URLSearchParams(location.search);
-function getP(ar, en) {
-    let v = params.get(ar);
-    if (v === null || v === '') v = params.get(en);
-    return v;
-}
-const SIGP = params.get('sig') || '';
-
-const cfg = { hd:0, ud:null, h:0, dw:0, up:0, fr:4000, hy:0, hh:0, hx:0, hw:100, hc:'#000', fy:0, fh:0, fx:0, fw:100, fc:'#000', lw:0, rw:0 };
-const NUM_NAMES = {
-    hd:'ارتفاع_كمبيوتر', ud:'رفع_كمبيوتر', h:'ارتفاع', dw:'عرض_الصفحة', up:'رفع', fr:'طول_الاطار',
-    hy:'علوي_بعد', hh:'علوي', hx:'علوي_يمين', hw:'علوي_عرض',
-    fy:'سفلي_بعد', fh:'سفلي', fx:'سفلي_يمين', fw:'سفلي_عرض', lw:'يسار', rw:'يمين'
-};
-Object.keys(NUM_NAMES).forEach(function (k) {
-    const v = getP(NUM_NAMES[k], k);
-    if (v !== null && v !== '' && !isNaN(v)) cfg[k] = Number(v);
-});
-const COLOR_NAMES = { hc:'لون_علوي', fc:'لون_سفلي' };
-Object.keys(COLOR_NAMES).forEach(function (k) {
-    let v = getP(COLOR_NAMES[k], k);
-    if (!v) return;
-    if (/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(v)) v = '#' + v;
-    // لون فقط (يمنع حقن CSS)
-    if (!/^(#[0-9a-f]{3,8}|[a-z]{3,20}|(rgba?|hsla?)\([\d\s.,%deg]+\))$/i.test(v)) return;
-    cfg[k] = v;
-});
-
-const stage = document.getElementById('stage');
-const iframe = document.getElementById('iframe');
-const bar = document.getElementById('bar');
-const msg = document.getElementById('msg');
-const retryBtn = document.getElementById('retry');
-const px = getP('مباشر', 'px');
-let autoFit = null, fill = false;
-
-// يجب تعريفها قبل أي استدعاء لـ pageFlow
-const KNOWN = /(^|\.)zizo5\.com$|(^|\.)sport-s\.st$|(^|\.)kooora\.st$|^bw\d*\.blogspot\.com$/i;
-function hostName(u) { try { return new URL(u).hostname; } catch (e) { return ''; } }
-
-function clean(u) { return u ? u.trim() : ''; }
-function normUrl(u) {
-    let v = clean(u);
-    if (!v) return '';
-    if (/^\/\//.test(v)) return 'https:' + v;
-    if (!/^https?:\/\//i.test(v) && /^[^\s\/?#:]+\.[a-z]{2,}([\/?#:]|$)/i.test(v)) return 'https://' + v;
-    return v;
-}
-function isHttp(u) { return /^https?:\/\//i.test(u); }
-function isXt(u) { return /\/(live|movie|series)\/[^\/?#]+\/[^\/?#]+\/\d+(\?[^#]*)?$/i.test(u); }
-function isVideo(u) { return /\.(m3u8|mp4|ts)(\?|$)/i.test(u) || isXt(u); }
-function kindOf(u) {
-    if (/\.mp4(\?|$)/i.test(u)) return 'mp4';
-    if (/\.ts(\?|$)/i.test(u) || isXt(u)) return 'ts';
-    return 'hls';
-}
-function hlsVariant(u) {
-    if (/\.ts(\?|$)/i.test(u)) return u.replace(/\.ts(\?|$)/i, '.m3u8$1');
-    if (isXt(u)) return u.replace(/(\/\d+)(\?[^#]*)?$/, '$1.m3u8$2');
-    return u;
-}
-
-let sources = [['رابط','src'],['رابط2','src2'],['رابط3','src3'],['رابط4','src4'],['رابط5','src5']]
-    .map(function (p) { return normUrl(getP(p[0], p[1])); })
-    .filter(Boolean);
-const askedSrc = sources.length > 0;
-let webSrc = normUrl(getP('ويب', 'web'));
-let srcObjs = [];
-let chVideo = false;
-if (CH) {
-    if (CH.name) document.title = CH.name;
-    if (CH.urls && CH.urls.length) {
-        chVideo = true;
-        srcObjs = CH.urls.map(function (u, i) {
-            return { u: u, h: !!CH.hide, k: (CH.kinds && CH.kinds[i]) || kindOf(u) };
-        });
-    }
-    if (CH.web) webSrc = CH.web;
-}
-sources = sources.filter(isHttp);
-if (webSrc && !isHttp(webSrc)) webSrc = '';
-if (!chVideo && sources.length && isVideo(sources[0])) {
-    srcObjs = sources.map(function (u) { return { u: u, h: false, k: kindOf(u) }; });
-}
-const videoSrc = srcObjs.length > 0;
-const coversOn = !videoSrc;
+(function () {
+var SRC = "";
+var v = document.getElementById('v'), f = document.getElementById('f'), bar = document.getElementById('bar'),
+    msg = document.getElementById('msg'), fail = document.getElementById('fail'),
+    retryBtn = document.getElementById('retry'), srcBtn = document.getElementById('srcBtn');
+var streams = [], cur = -1, mode = '', autoMode = true, failed = false;
+var srcUrl = '/watch?src=' + encodeURIComponent(SRC) + '&news=0&icons=0' + (new URLSearchParams(location.search).get('tg') === '1' ? '&tg=1' : '');
+var hls = null, attempts = [], ai = 0, aid = 0, stallT = 0, lastT = -1, still = 0;
 
 function say(t) { msg.textContent = t || ''; }
-retryBtn.onclick = function () { location.reload(); };
-
-// ===== الفريم (مع حارس الانتقال) =====
-let frameSrc = '', guardOn = false, gl = 0, gr = 0, selfNav = false;
-function onFrameLoad() {
-    if (selfNav) { selfNav = false; return; }
-    gl++;
-    if (gl <= 1 || gr >= 6) return;
-    gr++;
-    setTimeout(function () { selfNav = true; iframe.src = frameSrc; }, 150);
+function hideFail() { failed = false; fail.style.display = 'none'; retryBtn.style.display = 'none'; }
+function showFail() {
+  failed = true;
+  say('البث غير متاح حالياً');
+  fail.style.display = 'flex';
+  retryBtn.style.display = 'block';
+  renderBar();
 }
-function setFrame(src) {
-    frameSrc = src; gl = 0; gr = 0; selfNav = false;
-    iframe.src = src;
-    if (!guardOn) {
-        if (getP('بدون_حارس', 'g') !== '0') { guardOn = true; iframe.addEventListener('load', onFrameLoad); }
+function destroyHls() { if (hls) { try { hls.destroy(); } catch (e) {} hls = null; } }
+function resetVideo() { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
+function closeSource() {
+  if (f.getAttribute('src')) { f.src = 'about:blank'; }
+  f.removeAttribute('data-s');
+  f.style.display = 'none';
+}
+
+function mk(label, on, gold, fn) {
+  var b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  var c = [];
+  if (on) c.push('on');
+  if (gold) c.push('gold');
+  b.className = c.join(' ');
+  b.onclick = fn;
+  bar.appendChild(b);
+  return b;
+}
+function renderBar() {
+  var n = streams.length;
+  var show = n > 1 || (n > 0 && (mode === 'src' || failed));
+  bar.innerHTML = '';
+  bar.style.display = show ? 'flex' : 'none';
+  if (!show) return;
+  if (n > 1) {
+    for (var i = 0; i < n; i++) {
+      (function (i) { mk('بث ' + (i + 1), mode === 'clean' && cur === i, false, function () { playStream(i, false); }); })(i);
     }
+  } else {
+    mk('البث النظيف', mode === 'clean', false, function () { playStream(0, false); });
+  }
+  mk('المصدر', mode === 'src', true, openSource);
 }
 
-// ===== مشغل الفيديو =====
-let video = null, hls = null, tsp = null, attempts = [], ai = 0, attemptId = 0, retryN = 0, retryT = 0, stallT = 0;
-let webTried = 0, webActive = false, lastExtract = null, videoMode = false, directTried = false;
-
-function destroyHls() {
-    if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
-    if (tsp) { try { tsp.pause(); tsp.unload(); tsp.detachMediaElement(); tsp.destroy(); } catch (e) {} tsp = null; }
-}
-function resetVideo() {
-    if (!video) return;
-    try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
-}
-function ensureVideo() {
-    if (video) return;
-    video = document.createElement('video');
-    video.controls = true;
-    video.autoplay = true;
-    video.muted = true;
-    video.playsInline = true;
-    video.setAttribute('playsinline', '');
-    stage.appendChild(video);
-    video.addEventListener('playing', function () {
-        say(''); retryN = 0; webTried = 0; clearTimeout(stallT); retryBtn.style.display = 'none';
-    });
-    let lastT = -1, still = 0;
-    setInterval(function () {
-        if (!videoMode || !video || video.paused) { still = 0; return; }
-        if (video.currentTime === lastT) {
-            still++;
-            if (still >= 4) { still = 0; fail(attemptId); }
-        } else { still = 0; lastT = video.currentTime; }
-    }, 5000);
-}
-function useAttempts(list) {
-    ensureVideo();
-    videoMode = true; fill = false;
-    iframe.style.display = 'none';
-    video.style.display = 'block';
-    destroyHls(); resetVideo();
-    attempts = list; ai = 0;
-    say(''); retryBtn.style.display = 'none';
-    layout();
-    if (!attempts.length) { exhausted(); return; }
-    runAttempt();
-}
-function loadMpegts(cb) {
-    if (window.mpegts) { cb(); return; }
-    const s = document.createElement('script');
-    s.src = MPEGTS_SRC;
-    s.onload = function () { cb(); };
-    s.onerror = function () { cb(); };
-    document.head.appendChild(s);
-}
-function playTs(a, aid) {
-    loadMpegts(function () {
-        if (aid !== attemptId) return;
-        if (!window.mpegts || !mpegts.getFeatureList().mseLivePlayback) { fail(aid); return; }
-        try {
-            tsp = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: a.t }, { enableWorker: true, liveBufferLatencyChasing: true });
-            tsp.attachMediaElement(video);
-            tsp.on(mpegts.Events.ERROR, function () { if (aid === attemptId) fail(aid); });
-            tsp.load();
-            const pr = tsp.play();
-            if (pr && pr.catch) pr.catch(function () {});
-        } catch (e) { fail(aid); }
-    });
+function attemptsFor(s) {
+  var a = [{ t: s.proxy, to: 12000 }];
+  if (/^https:/i.test(s.url)) a.push({ t: s.url, to: 10000 });
+  return a;
 }
 function runAttempt() {
-    const aid = ++attemptId;
-    const a = attempts[ai];
-    clearTimeout(stallT);
-    stallT = setTimeout(function () { if (aid === attemptId) { if (video.readyState < 2) fail(aid); } }, a.to || 14000);
-    const k = a.k || 'hls';
-    video.onerror = null;
-    if (k === 'mp4') {
-        video.src = a.t;
-        video.onerror = function () { fail(aid); };
-        const pr = video.play(); if (pr) pr.catch(function () {});
-        return;
-    }
-    if (k === 'ts') { playTs(a, aid); return; }
-    if (window.Hls && Hls.isSupported()) {
-        let rec = 0;
-        hls = new Hls({ enableWorker: true, lowLatencyMode: true, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 3, fragLoadingMaxRetry: 3 });
-        hls.loadSource(a.t);
-        hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED, function () { const pr = video.play(); if (pr) pr.catch(function () {}); });
-        hls.on(Hls.Events.ERROR, function (e, d) {
-            if (aid !== attemptId || !d.fatal) return;
-            if (d.type === Hls.ErrorTypes.MEDIA_ERROR && hls && rec < 2) { rec++; try { hls.recoverMediaError(); return; } catch (x) {} }
-            fail(aid);
-        });
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = a.t;
-        video.onerror = function () { fail(aid); };
-        const pr2 = video.play(); if (pr2) pr2.catch(function () {});
-    } else {
-        say('المتصفح لا يدعم هذا النوع من البث');
-    }
+  var id = ++aid;
+  var a = attempts[ai];
+  clearTimeout(stallT);
+  stallT = setTimeout(function () { if (id === aid && v.readyState < 2) failAttempt(id); }, a.to);
+  v.onerror = null;
+  if (window.Hls && Hls.isSupported()) {
+    var rec = 0;
+    hls = new Hls({ enableWorker: true, lowLatencyMode: true, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 3, fragLoadingMaxRetry: 3 });
+    hls.loadSource(a.t);
+    hls.attachMedia(v);
+    hls.on(Hls.Events.MANIFEST_PARSED, function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); });
+    hls.on(Hls.Events.ERROR, function (e, d) {
+      if (id !== aid || !d.fatal) return;
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR && hls && rec < 2) { rec++; try { hls.recoverMediaError(); return; } catch (x) {} }
+      failAttempt(id);
+    });
+  } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+    v.src = a.t;
+    v.onerror = function () { failAttempt(id); };
+    var p2 = v.play(); if (p2 && p2.catch) p2.catch(function () {});
+  } else {
+    say('المتصفح لا يدعم هذا النوع من البث');
+  }
 }
-function fail(aid) {
-    if (aid !== attemptId) return;
-    clearTimeout(stallT);
-    destroyHls(); resetVideo();
-    ai++;
-    if (ai < attempts.length) { say('جاري تجربة مسار آخر...'); runAttempt(); return; }
-    exhausted();
+function failAttempt(id) {
+  if (id !== aid) return;
+  clearTimeout(stallT);
+  destroyHls(); resetVideo();
+  ai++;
+  if (ai < attempts.length) { say('جاري تجربة مسار آخر...'); runAttempt(); return; }
+  if (autoMode && cur + 1 < streams.length) { playStream(cur + 1, true); return; }
+  showFail();
 }
-function noResult() {
-    if (!CH && webSrc && !directTried) { directTried = true; showFrame(webSrc); return; }
-    giveUp();
+function playStream(i, auto) {
+  if (!streams[i]) return;
+  autoMode = !!auto;
+  cur = i;
+  mode = 'clean';
+  closeSource();
+  hideFail();
+  destroyHls(); resetVideo(); clearTimeout(stallT);
+  v.style.display = 'block';
+  attempts = attemptsFor(streams[i]);
+  ai = 0;
+  say('');
+  renderBar();
+  runAttempt();
 }
-function exhausted() {
-    if (webActive) {
-        if (webTried < 3) { say('إعادة البحث عن البث...'); setTimeout(function () { runWeb(true); }, 1500); return; }
-        webActive = false;
-        if (lastExtract) {
-            if (lastExtract.frame) { showFrame(lastExtract.frame); return; }
-            if (lastExtract.page) { showFrame(lastExtract.page); return; }
-        }
-        noResult(); return;
-    }
-    if (webSrc && webTried === 0) { runWeb(false); return; }
-    retryN++;
-    if (retryN > 20) { giveUp(); return; }
-    say('انقطع البث... إعادة الاتصال');
-    clearTimeout(retryT);
-    retryT = setTimeout(function () { ai = 0; if (attempts.length) runAttempt(); else giveUp(); }, 6000);
-}
-function giveUp() {
-    destroyHls();
-    say('القناة غير متاحة حالياً');
-    retryBtn.style.display = 'block';
+function openSource() {
+  mode = 'src';
+  autoMode = false;
+  aid++;
+  destroyHls(); clearTimeout(stallT); resetVideo();
+  v.style.display = 'none';
+  hideFail();
+  say('');
+  f.style.display = 'block';
+  if (f.getAttribute('data-s') !== srcUrl) { f.setAttribute('data-s', srcUrl); f.src = srcUrl; }
+  renderBar();
 }
 
-function buildFor(s) {
-    const list = [];
-    const sg = (!s.h && SIGP) ? '&sig=' + encodeURIComponent(SIGP) : '';
-    const hlsP = function (u) { return PROXY_HLS + encodeURIComponent(u) + sg; };
-    const rawP = function (u) { return PROXY_RAW + encodeURIComponent(u) + sg; };
-    const isHttps = /^https:/i.test(s.u);
-    if (s.k === 'ts') {
-        if (s.h) {
-            list.push({ t: s.u.replace('/m?', '/m.m3u8?') + '&v=hls', k: 'hls', to: 12000 });
-            list.push({ t: s.u, k: 'ts', to: 14000 });
-        } else {
-            const v = hlsVariant(s.u);
-            if (v !== s.u) {
-                if (isHttps && px !== '1') list.push({ t: v, k: 'hls', to: 10000 });
-                list.push({ t: hlsP(v), k: 'hls', to: 12000 });
-            }
-            list.push({ t: rawP(s.u), k: 'ts', to: 14000 });
-        }
-        return list;
-    }
-    if (s.h) { list.push({ t: s.u, k: s.k, to: 12000 }); return list; }
-    const d = { t: s.u, k: s.k, to: 12000 };
-    const p = { t: (s.k === 'hls' ? hlsP(s.u) : rawP(s.u)), k: s.k, to: 12000 };
-    if (!isHttps) { list.push(p); }
-    else if (px === '1') { list.push(p); list.push(d); }
-    else { list.push(d); list.push(p); }
-    return list;
-}
-function playVideo() {
-    if (!chVideo && srcObjs.length > 1) {
-        srcObjs.forEach(function (s, i) {
-            const b = document.createElement('button');
-            b.textContent = 'بث ' + (i + 1);
-            if (i === 0) b.className = 'on';
-            b.onclick = function () {
-                Array.prototype.forEach.call(bar.children, function (x) { x.className = ''; });
-                b.className = 'on';
-                webActive = false;
-                useAttempts(buildFor(s));
-            };
-            bar.appendChild(b);
-        });
-    }
-    let first = buildFor(srcObjs[0]);
-    if (chVideo) {
-        for (let i = 1; i < srcObjs.length; i++) first = first.concat(buildFor(srcObjs[i]));
-    }
-    useAttempts(first);
-}
-
-// ===== وضع الويب: محاولة سحب الرابط ثم الفريم =====
-function runWeb(fresh) {
-    webTried++;
-    say('جاري البحث عن رابط البث...');
-    fetch('/api/extract?url=' + encodeURIComponent(webSrc) + (fresh ? '&fresh=1' : ''))
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-            lastExtract = d;
-            if (d && d.streams && d.streams.length) {
-                webActive = true;
-                const list = [];
-                d.streams.forEach(function (s) {
-                    const isH = /^http:/i.test(s.url);
-                    if (s.ok) {
-                        list.push({ t: s.proxy, k: 'hls', to: 12000 });
-                        if (!isH) list.push({ t: s.url, k: 'hls', to: 10000 });
-                    } else {
-                        if (!isH) list.push({ t: s.url, k: 'hls', to: 8000 });
-                        list.push({ t: s.proxy, k: 'hls', to: 10000 });
-                    }
-                });
-                retryN = 0;
-                useAttempts(list);
-                return;
-            }
-            webActive = false;
-            if (d && d.frame) { showFrame(d.frame); return; }
-            if (d && d.page) { showFrame(d.page); return; }
-            noResult();
-        })
-        .catch(function () { noResult(); });
-}
-function showFrame(fu) {
-    destroyHls(); clearTimeout(stallT); clearTimeout(retryT);
-    videoMode = false;
-    if (video) { resetVideo(); video.style.display = 'none'; }
-    say(''); retryBtn.style.display = 'none';
-    fill = true;
-    iframe.style.display = 'block';
-    const sb = getP('بدون_حماية', 'sb');
-    if (sb !== '0') iframe.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-forms allow-presentation');
-    layout();
-    setFrame(fu);
-}
-
-// ===== الصفحة الكاملة داخل iframe =====
-let targetSrc = '';
-function pageFlow() {
-    let noSandbox = false;
-    try { noSandbox = /(^|\.)sport-s\.st$/i.test(new URL(sources[0]).hostname); } catch (e) {}
-    const sbParam = getP('بدون_حماية', 'sb');
-    if (sbParam === '1' || (sbParam !== '0' && !noSandbox)) {
-        iframe.setAttribute('sandbox', 'allow-same-origin allow-scripts allow-forms allow-presentation');
-    }
-    let direct = (px === '0');
-    try {
-        if (!KNOWN.test(new URL(sources[0]).hostname)) direct = true;
-    } catch (e) { direct = true; }
-    targetSrc = direct ? sources[0] : PAGE_BASE + encodeURIComponent(sources[0]);
-    setFrame(targetSrc);
-    initAutoFit();
-}
-
-// ===== التغطيات =====
-const covers = [];
-function makeCover(color, fn) {
-    const d = document.createElement('div');
-    const s = d.style;
-    s.setProperty('position', 'absolute', 'important');
-    s.setProperty('background', color, 'important');
-    s.setProperty('z-index', '2147483000', 'important');
-    s.setProperty('pointer-events', 'none', 'important');
-    s.setProperty('display', 'block', 'important');
-    stage.appendChild(d);
-    covers.push({ el: d, fn: fn });
-}
-function set(el, obj) { Object.keys(obj).forEach(function (p) { el.style.setProperty(p, obj[p], 'important'); }); }
-if (coversOn) {
-    if (cfg.hh > 0) makeCover(cfg.hc, function (el) { set(el, { top: cfg.hy + 'px', bottom: 'auto', left: cfg.hx + '%', right: 'auto', width: cfg.hw + '%', height: cfg.hh + 'px' }); });
-    if (cfg.fh > 0) makeCover(cfg.fc, function (el) { set(el, { bottom: cfg.fy + 'px', top: 'auto', left: cfg.fx + '%', right: 'auto', width: cfg.fw + '%', height: cfg.fh + 'px' }); });
-    if (cfg.lw > 0) makeCover('#000', function (el) { set(el, { top: '0px', left: '0px', right: 'auto', bottom: 'auto', width: cfg.lw + 'px', height: '100%' }); });
-    if (cfg.rw > 0) makeCover('#000', function (el) { set(el, { top: '0px', right: '0px', left: 'auto', bottom: 'auto', width: cfg.rw + 'px', height: '100%' }); });
-}
-
-function layout() {
-    const w = window.innerWidth;
-    const wide = w >= 700;
-    let H = (wide && cfg.hd > 0) ? cfg.hd : cfg.h;
-    let UP = (wide && cfg.ud !== null) ? cfg.ud : cfg.up;
-    if (autoFit) { H = autoFit.h; UP = autoFit.up; }
-    stage.style.height = H > 0 ? H + 'px' : '100%';
-    if (fill) {
-        iframe.style.width = '100%';
-        iframe.style.height = '100%';
-        iframe.style.top = '0px';
-        iframe.style.transform = 'none';
-        covers.forEach(function (c) { c.fn(c.el); });
-        return;
-    }
-    if (videoMode) return;
-    let sc = 1;
-    if (cfg.dw > 0 && cfg.dw > w) sc = w / cfg.dw;
-    iframe.style.width = sc < 1 ? cfg.dw + 'px' : '100%';
-    iframe.style.height = cfg.fr + 'px';
-    iframe.style.transform = sc < 1 ? 'scale(' + sc + ')' : 'none';
-    iframe.style.top = (-UP * sc) + 'px';
-    covers.forEach(function (c) { c.fn(c.el); });
-}
-
-// ===== الضبط التلقائي (للمواقع المعروفة) =====
-function fitNow() {
-    try {
-        const doc = iframe.contentDocument;
-        if (!doc || !doc.body) return false;
-        const pl = doc.getElementById('clapprPlayer') || doc.querySelector('.MW-Video iframe, .ch iframe, .jwplayer, .video-js, #player, video, iframe[src*="embed"], iframe[src*="player"]');
-        if (!pl) return false;
-        const win = doc.defaultView;
-        const sy = win.pageYOffset || 0;
-        const r = pl.getBoundingClientRect();
-        if (r.height < 80) return false;
-        const sw = doc.querySelector('.switcher');
-        const top = r.top + sy;
-        const bottom = (sw ? sw.getBoundingClientRect().bottom : r.bottom) + sy;
-        const mt = Number(getP('هامش_علوي', 'mt')); const mb = Number(getP('هامش_سفلي', 'mb'));
-        const padTop = isNaN(mt) || getP('هامش_علوي', 'mt') === null ? 4 : mt;
-        const padBot = isNaN(mb) || getP('هامش_سفلي', 'mb') === null ? 12 : mb;
-        const up = Math.max(0, Math.round(top - padTop));
-        const h = Math.round(bottom - top + padTop + padBot);
-        if (!autoFit || Math.abs(autoFit.up - up) > 1 || Math.abs(autoFit.h - h) > 1) {
-            autoFit = { up: up, h: h };
-            layout();
-        }
-        return true;
-    } catch (e) { return false; }
-}
-function initAutoFit() {
-    const manualSet = ['رفع','up','ارتفاع','h'].some(function (k) { return params.get(k) !== null && params.get(k) !== ''; });
-    const autoOn = targetSrc.indexOf(PAGE_BASE) === 0 && !manualSet && getP('تلقائي', 'auto') !== '0';
-    if (!autoOn) return;
-    let timer = null;
-    const startFit = function () {
-        if (timer) clearInterval(timer);
-        let tries = 0;
-        timer = setInterval(function () {
-            tries++;
-            fitNow();
-            if (tries > 50) { clearInterval(timer); timer = null; }
-        }, 300);
-    };
-    iframe.addEventListener('load', startFit);
-    window.addEventListener('resize', function () { setTimeout(fitNow, 250); });
-    setTimeout(function () {
-        if (autoFit) return;
-        selfNav = true;
-        iframe.src = targetSrc + '&_r=' + Date.now();
-    }, 12000);
-}
-
-// ===== التشغيل =====
-if (videoSrc) {
-    playVideo();
-} else if (sources.length) {
-    if (px === '0' || KNOWN.test(hostName(sources[0]))) {
-        pageFlow();
-    } else {
-        if (!webSrc) webSrc = sources[0];
-        runWeb(false);
-    }
-} else if (webSrc) {
-    runWeb(false);
-} else if (CH === null && (params.get('ch') || askedSrc)) {
-    say('القناة غير موجودة');
-} else {
-    say('لا يوجد رابط بث');
-}
-
-layout();
-window.addEventListener('resize', layout);
-window.addEventListener('orientationchange', function () { setTimeout(layout, 200); });
-
-// ===== حظر النوافذ المنبثقة =====
-window.open = function () { return null; };
-const eventOptions = { capture: true, passive: false };
-const killPopEvents = function (e) {
-    const a = e.target && e.target.closest ? e.target.closest('a') : null;
-    if (a && a.getAttribute('data-ok') !== '1' && (a.target === '_blank' || a.hasAttribute('download'))) {
-        e.preventDefault();
-        e.stopPropagation();
-    }
-};
-['click', 'mouseup', 'mousedown', 'touchend'].forEach(function (t) {
-    document.addEventListener(t, killPopEvents, eventOptions);
+v.addEventListener('playing', function () {
+  say(''); clearTimeout(stallT); still = 0;
+  if (failed) { hideFail(); renderBar(); }
+  // ===== بداية: حفظ آخر بث اشتغل =====
+  try { if (mode === 'clean' && streams[cur]) localStorage.setItem('abuLast:' + SRC, streams[cur].url); } catch (e) {}
+  // ===== نهاية: حفظ آخر بث اشتغل =====
 });
+setInterval(function () {
+  if (mode !== 'clean' || v.paused || v.ended) { still = 0; return; }
+  if (v.currentTime === lastT) {
+    still++;
+    if (still >= 4) { still = 0; failAttempt(aid); }
+  } else { still = 0; lastT = v.currentTime; }
+}, 5000);
+
+function bgCheck(fresh) {
+  fetch('/api/multi?url=' + encodeURIComponent(SRC) + '&mode=check' + (fresh ? '&fresh=1' : ''), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.streams || !d.streams.length) return;
+      var good = [];
+      for (var i = 0; i < d.streams.length; i++) { if (d.streams[i].ok) good.push(d.streams[i]); }
+      if (!good.length) return;
+      var curObj = (cur >= 0 && streams[cur]) ? streams[cur] : null;
+      var curUrl = curObj ? curObj.url : '';
+      var inGood = false;
+      for (var j = 0; j < good.length; j++) { if (good[j].url === curUrl) { inGood = true; break; } }
+      var playing = mode === 'clean' && v.readyState >= 3 && !v.paused;
+      var list = good.slice();
+      if (curObj && !inGood && playing) list.push(curObj);
+      streams = list;
+      var ni = -1;
+      for (var k = 0; k < streams.length; k++) { if (streams[k].url === curUrl) { ni = k; break; } }
+      if (ni >= 0) { cur = ni; renderBar(); }
+      else if (mode === 'clean') { playStream(0, true); }
+      else { renderBar(); }
+    })
+    .catch(function () {});
+}
+
+function start(fresh) {
+  hideFail();
+  say('جاري البحث عن البث...');
+  fetch('/api/multi?url=' + encodeURIComponent(SRC) + '&mode=quick' + (fresh ? '&fresh=1' : ''), { cache: 'no-store' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || d.error || !d.streams) throw new Error('x');
+      streams = d.streams;
+      if (!streams.length) { openSource(); return; }
+      // ===== بداية: البدء من آخر بث اشتغل للمشاهد =====
+      var startI = 0;
+      try { var lastU = localStorage.getItem('abuLast:' + SRC); if (lastU) { for (var li = 0; li < streams.length; li++) { if (streams[li].url === lastU) { startI = li; break; } } } } catch (e) {}
+      playStream(startI, true);
+      // ===== نهاية: البدء من آخر بث اشتغل =====
+      if (!d.verified && streams.length > 1) bgCheck(fresh);
+    })
+    .catch(function () {
+      streams = [];
+      mode = '';
+      showFail();
+    });
+}
+retryBtn.onclick = function () { start(true); };
+srcBtn.onclick = openSource;
+
+if (!SRC) { say('لا يوجد رابط بث'); } else { start(false); }
+})();
 </script>
 
 <style>
 #abuTk{position:fixed;left:0;right:0;bottom:0;height:34px;display:none;direction:rtl;z-index:2147483646;pointer-events:none;background:#0a0c14;border-top:2px solid #f5b942;font-family:Tahoma,Arial,sans-serif;box-sizing:border-box}
 html.abuTkOn #abuTk{display:flex}
-/* إصلاح: #stage ثابت الموضع فلا يتأثر بارتفاع body، لذا نقلّص المسرح نفسه */
-html.abuTkOn #stage{height:calc(100% - 34px)!important}
+html.abuTkOn body{transform:translateZ(0)!important;height:calc(100% - 34px)!important;min-height:0!important;overflow:hidden!important}
 html.abuFs #abuTk{display:none!important}
-html.abuFs #stage{height:100%!important}
+html.abuFs body{transform:none!important;height:100%!important}
 #abuTk .abuL{flex:none;background:linear-gradient(135deg,#f5b942,#ff9a3d);color:#1a1200;font-weight:900;font-size:13px;padding:0 14px;display:flex;align-items:center}
 #abuTk .abuT{flex:1;position:relative;overflow:hidden;direction:ltr}
 #abuTk .abuS{position:absolute;top:0;left:0;line-height:32px;white-space:nowrap;color:#fff;font-size:14px;direction:rtl;unicode-bidi:plaintext;will-change:transform}
@@ -600,7 +389,7 @@ fetch('/api/ticker').then(function(r){return r.json();}).then(function(c){
 }).catch(function(){});
 }catch(e){}})();
 </script>
-<!-- ===== زر الجودات (يظهر فقط إذا البث فيه أكثر من جودة) ===== -->
+<!-- ===== بداية: زر الجودات (يظهر فقط إذا البث فيه أكثر من جودة) ===== -->
 <style>
 #abuQ{position:fixed;top:8px;right:8px;z-index:2147483647;direction:rtl;font-family:Tahoma,Arial,sans-serif;display:none}
 #abuQB{border:2px solid #fff;border-radius:18px;padding:7px 13px;background:rgba(0,0,0,.7);color:#fff;font:700 13px Tahoma,Arial,sans-serif;cursor:pointer}
@@ -670,7 +459,8 @@ if(window.__abuHls)bind(window.__abuHls);
 window.addEventListener('resize',place);
 }catch(e){}})();
 </script>
-<!-- ===== عدّاد المشاهدات (مرة لكل فتح) ===== -->
+<!-- ===== نهاية: زر الجودات ===== -->
+<!-- ===== بداية: عدّاد المشاهدات (مرة لكل فتح) ===== -->
 <script>
 (function(){try{
 var q=new URLSearchParams(location.search);
@@ -680,7 +470,8 @@ try{var sk='abuHit:'+k;if(sessionStorage.getItem(sk))return;sessionStorage.setIt
 setTimeout(function(){fetch('/api/hit?k='+encodeURIComponent(k.slice(0,600)),{cache:'no-store'}).catch(function(){});},3000);
 }catch(e){}})();
 </script>
-<!-- ===== وضع تيليجرام tg=1 ===== -->
+<!-- ===== نهاية: عدّاد المشاهدات ===== -->
+<!-- ===== بداية: وضع تيليجرام tg=1 (داخل التطبيق المصغّر فقط) ===== -->
 <style>
 html.abuTg #bar{display:none!important}
 html.abuTg #abuIc3{top:8px!important;left:8px!important}
@@ -706,6 +497,7 @@ function send(){
 }
 function watch(){var b=document.getElementById('bar');if(b){try{new MutationObserver(send).observe(b,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});}catch(e){}}}
 watch();send();setInterval(send,2000);
+// v8.3: يبلّغ التطبيق المصغّر بلمسة المشاهد عشان تطلع أزرار ① ② ⛶
 var tl=0;function touch(){var n=Date.now();if(n-tl<400)return;tl=n;try{parent.postMessage({abuTouch:1},'*');}catch(e){}}
 document.addEventListener('pointerdown',touch,true);
 document.addEventListener('touchstart',touch,{capture:true,passive:true});
@@ -716,6 +508,7 @@ window.addEventListener('message',function(e){
 });
 }catch(e){}})();
 </script>
+<!-- ===== نهاية: وضع تيليجرام ===== -->
 <style>
 #abuIc3{position:fixed;top:8px;left:8px;z-index:2147483647;direction:rtl;font-family:Tahoma,Arial,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #abuIcB3{display:flex;align-items:center;gap:7px;height:42px;padding:0 16px;border-radius:21px;background:#f5b942;border:2px solid #fff;color:#1a1200;font-size:15px;font-weight:900;font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;animation:abuPulse3 2s infinite}
